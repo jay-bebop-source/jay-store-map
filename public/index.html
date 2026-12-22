@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>상가 지도</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>상가 지도</h1>
+
+    <div id="modes" role="tablist">
+      <button type="button" data-mode="stores" class="active">상가</button>
+      <button type="button" data-mode="zones">항아리 상권</button>
+      <button type="button" data-mode="apts">무인카페 단지</button>
+    </div>
+
+    <section id="apt-controls" hidden>
+      <p class="hint">700세대 이상 단지 중 <b>단지 밖으로 나가기 어려운 곳</b>을 점수로 보여줍니다.
+        반경 안에 저가 커피·무인카페가 있으면 <b>제외</b>됩니다. (목록: competitors.json)</p>
+      <label class="check"><input id="auto-region" type="checkbox" checked> 지도 중심 지역 자동 선택</label>
+      <label for="sigungu">지역 (시군구)</label>
+      <select id="sigungu"><option value="">불러오는 중…</option></select>
+      <button type="button" id="build-btn" hidden>이 지역 데이터 수집 (몇 분 걸림)</button>
+      <label>경쟁 카페 확인 반경 <span id="radius-val">300</span>m</label>
+      <input id="radius" type="range" min="100" max="1000" step="50" value="300">
+      <label>지하철역과 먼 정도 <span id="w-sub-val">35</span></label>
+      <input id="w-sub" type="range" min="0" max="100" value="35">
+      <label>상권과 먼 정도 <span id="w-zone-val">35</span></label>
+      <input id="w-zone" type="range" min="0" max="100" value="35">
+      <label>세대수 <span id="w-hh-val">30</span></label>
+      <input id="w-hh" type="range" min="0" max="100" value="30">
+      <label class="check"><input id="show-excluded" type="checkbox"> 경쟁 카페가 있는 단지도 보기</label>
+      <div class="legend"><span>0점</span><div class="bar"></div><span>100점</span></div>
+    </section>
+
+    <section id="store-controls">
+      <label for="category">업종</label>
+      <select id="category">
+        <option value="">전체</option>
+      </select>
+      <input id="keyword" type="search" placeholder="상호명 검색 (현재 영역 내)">
+    </section>
+
+    <section id="zone-controls" hidden>
+      <p class="hint">상권마다 <b>고립도</b>(가까운 다른 상권과의 거리)와 <b>생활밀착 업종 비율</b>로
+        항아리 상권에 가까운 정도를 0~100점으로 계산합니다. 진한 빨강일수록 점수가 높습니다.</p>
+      <label>고립도 비중 <span id="w-iso-val">50</span>%</label>
+      <input id="w-iso" type="range" min="0" max="100" value="50">
+      <label>생활밀착 업종 비중 <span id="w-living-val">50</span>%</label>
+      <input id="w-living" type="range" min="0" max="100" value="50" disabled>
+      <div class="legend"><span>0점</span><div class="bar"></div><span>100점</span></div>
+    </section>
+
+    <p id="status">지도를 불러오는 중…</p>
+    <ul id="list"></ul>
+  </aside>
+  <main id="map"></main>
+  <script src="app.js"></script>
+</body>
+</html>
