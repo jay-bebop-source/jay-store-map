@@ -46,6 +46,8 @@ body { display: flex; }
 #list .tag.bad { background: #fdecea; color: #c0392b; }
 .info .comp { color: #c0392b; }
 .info .cafes { max-height: 160px; overflow-y: auto; margin-top: 4px; }
+.info .cafes a { color: #2c6ecb; text-decoration: none; }
+.info .cafes a:hover { text-decoration: underline; }
 #list .score { float: right; font-weight: bold; color: #c0392b; }
 .info table { border-collapse: collapse; margin-top: 6px; font-size: 12px; }
 .info td { padding: 1px 6px 1px 0; }

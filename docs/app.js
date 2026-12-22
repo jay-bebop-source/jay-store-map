@@ -309,10 +309,33 @@ function aptScore(a) {
   return { total, f, subKnown: sub !== null };
 }
 
+// 주소에서 시·군·구만 뽑기: "경기도 수원시 장안구 …" → "수원시 장안구"
+function areaOf(addr) {
+  const parts = String(addr || '').split(/\s+/).slice(1);
+  const out = [];
+  for (const t of parts) {
+    if (!/(시|군|구)$/.test(t)) break;
+    out.push(t);
+  }
+  return out.join(' ');
+}
+
+// 네이버 지도 검색 링크 (API 호출 없음). 상호가 없으면 null
+function naverSearchUrl(c, area) {
+  const q = [c.name, c.branch, areaOf(c.addr) || area].filter(Boolean).join(' ').trim();
+  return c.name ? `https://map.naver.com/p/search/${encodeURIComponent(q)}` : null;
+}
+
 function aptInfoHtml(a, sc) {
   const comps = a.cafes.filter(c => c.group);
   const others = a.cafes.filter(c => !c.group);
-  const row = c => `<tr><td>${escapeHtml(c.name)}${c.branch ? ' ' + escapeHtml(c.branch) : ''}</td><td>${c.distance ?? '-'}m</td>${c.brand ? `<td class="comp">${escapeHtml(c.brand)}</td>` : ''}</tr>`;
+  const area = areaOf(a.addr);
+  const row = c => {
+    const label = `${escapeHtml(c.name)}${c.branch ? ' ' + escapeHtml(c.branch) : ''}`;
+    const url = naverSearchUrl(c, area);
+    const name = url ? `<a href="${url}" target="_blank" rel="noopener" title="네이버 지도에서 보기">${label}</a>` : `${label} <span class="addr">(링크 없음)</span>`;
+    return `<tr><td>${name}</td><td>${c.distance ?? '-'}m</td>${c.brand ? `<td class="comp">${escapeHtml(c.brand)}</td>` : ''}</tr>`;
+  };
   return `<div class="info" style="max-width:320px">
     <div class="name">${escapeHtml(a.name)}</div>
     <div class="addr">${escapeHtml(a.addr)}</div>
