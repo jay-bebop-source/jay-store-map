@@ -326,6 +326,23 @@ function naverSearchUrl(c, area) {
   return c.name ? `https://map.naver.com/p/search/${encodeURIComponent(q)}` : null;
 }
 
+// 네이버 지도는 다른 페이지 안(iframe)에 띄울 수 없어서, 화면 오른쪽 절반에 별도 창으로 연다.
+// 같은 창 이름을 써서 다른 카페를 누르면 그 창의 내용만 바뀐다.
+function openNaverWindow(url) {
+  const sw = screen.availWidth, sh = screen.availHeight;
+  const w = Math.round(sw * 0.45), left = (screen.availLeft || 0) + sw - w, top = screen.availTop || 0;
+  const win = window.open(url, 'naverMap', `popup=yes,width=${w},height=${sh},left=${left},top=${top}`);
+  if (!win) return false;          // 팝업 차단 시 기본 동작(새 탭)으로
+  win.focus();
+  return true;
+}
+
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a.naver-link');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;  // Ctrl+클릭 등은 새 탭
+  if (openNaverWindow(a.href)) e.preventDefault();
+});
+
 function aptInfoHtml(a, sc) {
   const comps = a.cafes.filter(c => c.group);
   const others = a.cafes.filter(c => !c.group);
@@ -333,7 +350,7 @@ function aptInfoHtml(a, sc) {
   const row = c => {
     const label = `${escapeHtml(c.name)}${c.branch ? ' ' + escapeHtml(c.branch) : ''}`;
     const url = naverSearchUrl(c, area);
-    const name = url ? `<a href="${url}" target="_blank" rel="noopener" title="네이버 지도에서 보기">${label}</a>` : `${label} <span class="addr">(링크 없음)</span>`;
+    const name = url ? `<a class="naver-link" href="${url}" target="_blank" rel="noopener" title="네이버 지도에서 보기 (화면 오른쪽 창)">${label}</a>` : `${label} <span class="addr">(링크 없음)</span>`;
     return `<tr><td>${name}</td><td>${c.distance ?? '-'}m</td>${c.brand ? `<td class="comp">${escapeHtml(c.brand)}</td>` : ''}</tr>`;
   };
   return `<div class="info" style="max-width:320px">
