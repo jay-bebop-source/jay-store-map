@@ -23,3 +23,15 @@ python server.py
 ## 구조
 - `server.py`: 정적 파일 제공 + 공공데이터 API 프록시 (인증키를 브라우저에 노출하지 않음)
 - `public/`: 지도 화면 (HTML/CSS/JS)
+
+## GitHub Pages (정적 사이트)
+서버 없이 **무인카페 단지** 모드만 보여주는 버전입니다. 수집해 둔 단지마다 반경 1km 안 카페와 가까운 상권을 미리 분석해 `docs/`에 저장합니다. 공공데이터 인증키는 들어가지 않습니다.
+
+```
+python apt_data.py batch 서울특별시 안양 용인   # 단지 데이터 수집 (data/, git 제외)
+python export_static.py                        # docs/ 갱신 (약 5분)
+git add docs && git commit -m "Update static data" && git push
+```
+- GitHub 저장소 Settings → Pages → Branch `main`, 폴더 `/docs`
+- 네이버 클라우드 Maps Application의 Web 서비스 URL에 `https://jay-bebop-source.github.io` 추가
+- 카페 정보는 `export_static.py`를 실행한 시점 기준입니다. 주기적으로 다시 실행해 주세요.

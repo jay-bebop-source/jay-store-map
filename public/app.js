@@ -16,6 +16,9 @@ const $wIso = $('w-iso'), $wLiving = $('w-living');
 
 let map, infoWindow;
 let mode = 'stores';
+let STATIC = false;        // GitHub Pages 정적 사이트: 서버 없이 docs/data/*.json 을 읽음
+let regions = [];          // 정적 모드: 지역 목록 (지역 찾기용 단지 좌표 포함)
+const rawApts = {};        // 정적 모드: 지역 코드 -> 파일 내용
 let markers = [], polygons = [];
 let stores = [], zones = [];
 let requestSeq = 0;
@@ -380,14 +383,20 @@ function renderApts() {
   const noLoc = apts.items.filter(a => a.error === '좌표 없음').length;
   const otherErr = apts.items.filter(a => a.error && a.error !== '좌표 없음');
   let msg = `${apts.minHouseholds}세대 이상 ${apts.items.length}개 중 후보 ${ok.length - excluded}개 · 경쟁 카페로 제외 ${excluded}개`;
-  if (noLoc) msg += ` · 좌표 없음 ${noLoc}개 (.env 에 NAVER_MAP_CLIENT_SECRET 필요)`;
+  if (noLoc) msg += ` · 좌표 없음 ${noLoc}개`;
+  if (STATIC && apts.analyzedAt) msg += ` · 카페 기준 ${apts.analyzedAt.slice(0, 10)}`;
   if (otherErr.length) msg += ` · 분석 실패 ${otherErr.length}개 (${otherErr[0].error})`;
   setStatus(msg, ok.length === 0);
 }
 
 async function loadSigunguList() {
-  const res = await fetch('/api/sigungu');
-  const data = await res.json();
+  let data;
+  if (STATIC) {
+    regions = await (await fetch('data/sigungu.json')).json();
+    data = { items: regions };
+  } else {
+    data = await (await fetch('/api/sigungu')).json();
+  }
   const $s = $('sigungu');
   $s.innerHTML = '<option value="">지역을 선택하세요</option>';
   for (const s of data.items) {
@@ -410,9 +419,9 @@ async function locateRegion() {
   const c = map.getCenter();
   const seq = ++locateSeq;
   try {
-    const r = await (await fetch(`/api/locate?cx=${c.x}&cy=${c.y}`)).json();
+    const r = STATIC ? locateStatic(c.x, c.y) : await (await fetch(`/api/locate?cx=${c.x}&cy=${c.y}`)).json();
     if (seq !== locateSeq || mode !== 'apts' || !$('auto-region').checked) return;
-    if (!r.code) return setStatus('지도 중심의 지역을 찾지 못했습니다.');
+    if (!r.code) return setStatus(STATIC ? '이 근처는 아직 데이터가 없습니다. (서울, 안양, 용인 등 수집한 지역만 볼 수 있습니다)' : '지도 중심의 지역을 찾지 못했습니다.');
     const $s = $('sigungu');
     if (![...$s.options].some(o => o.value === r.code)) {
       apts = null; renderApts();
@@ -427,6 +436,44 @@ async function locateRegion() {
   }
 }
 
+// 정적 모드: 지도 중심에서 가장 가까운 단지가 속한 지역 (3km 넘게 떨어지면 데이터 없음)
+function locateStatic(x, y) {
+  const kx = 111320 * Math.cos(y * Math.PI / 180), ky = 110540;
+  let best = null, bestD = 3000;
+  for (const r of regions) {
+    for (const [px, py] of r.points) {
+      const d = Math.hypot((px - x) * kx, (py - y) * ky);
+      if (d < bestD) { bestD = d; best = r; }
+    }
+  }
+  return best ? { code: best.code, name: best.name } : {};
+}
+
+// 정적 모드: 반경 1km로 받아 둔 카페를 현재 반경으로 거름
+function applyRadius(raw, radius) {
+  const items = raw.items.map(a => {
+    if (a.error) return a;
+    const cafes = a.cafes.filter(c => c.distance == null || c.distance <= radius);
+    return { ...a, cafes, competitorCount: cafes.filter(c => c.group).length };
+  });
+  return { ...raw, items, radius };
+}
+
+async function fetchApts(code, radius) {
+  if (!STATIC) {
+    const res = await fetch(`/api/apts?sigungu=${code}&radius=${radius}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '단지 조회 실패');
+    return data;
+  }
+  if (!rawApts[code]) {
+    const res = await fetch(`data/apts_${code}.json`);
+    if (!res.ok) throw new Error('이 지역은 아직 데이터가 없습니다.');
+    rawApts[code] = await res.json();
+  }
+  return applyRadius(rawApts[code], radius);
+}
+
 async function loadApts(fit = true) {
   const code = $('sigungu').value;
   $('build-btn').hidden = true;
@@ -434,12 +481,10 @@ async function loadApts(fit = true) {
   localStorage.setItem('sigungu', code);
 
   const seq = ++aptSeq;
-  setStatus('단지 분석 중… (처음 분석하는 지역은 1~2분 걸릴 수 있습니다)');
+  setStatus(STATIC ? '단지 정보를 불러오는 중…' : '단지 분석 중… (처음 분석하는 지역은 1~2분 걸릴 수 있습니다)');
   try {
-    const res = await fetch(`/api/apts?sigungu=${code}&radius=${$('radius').value}`);
-    const data = await res.json();
+    const data = await fetchApts(code, Number($('radius').value));
     if (seq !== aptSeq || mode !== 'apts') return;
-    if (!res.ok) throw new Error(data.error || '단지 조회 실패');
     if (data.notBuilt) {
       apts = null;
       renderApts();
@@ -508,7 +553,13 @@ function onWeightChange() {
 
 async function init() {
   try {
-    const config = await (await fetch('/api/config')).json();
+    let config = null;
+    try {
+      const r = await fetch('data/config.json');
+      if (r.ok) config = await r.json();
+    } catch (_) { /* 로컬 서버 모드 */ }
+    STATIC = !!(config && config.static);
+    if (!STATIC) config = await (await fetch('/api/config')).json();
     if (!config.naverClientId) throw new Error('.env 에 NAVER_MAP_CLIENT_ID 를 설정해 주세요.');
     await loadNaverScript(config.naverClientId, config.naverKeyParam);
   } catch (e) {
@@ -518,7 +569,7 @@ async function init() {
 
   map = new naver.maps.Map('map', {
     center: new naver.maps.LatLng(...DEFAULT_CENTER),
-    zoom: 17,
+    zoom: STATIC ? 15 : 17,
   });
   infoWindow = new naver.maps.InfoWindow({ borderWidth: 1, anchorSize: new naver.maps.Size(10, 10) });
 
@@ -557,6 +608,14 @@ async function init() {
   });
   $('auto-region').addEventListener('change', () => { if ($('auto-region').checked) locateRegion(); });
   $('build-btn').addEventListener('click', startBuild);
+  if (STATIC) {
+    // 상가·상권 모드는 공공데이터 API(인증키)가 필요해 정적 사이트에서는 숨김
+    document.querySelectorAll('#modes button').forEach(b => { b.hidden = b.dataset.mode !== 'apts'; });
+    $('build-btn').hidden = true;   // 정적 모드에서는 수집 불가 (notBuilt 응답이 없어 다시 보이지 않음)
+    await loadSigunguList().catch(e => setStatus('지역 목록을 불러오지 못했습니다.', true));
+    setMode('apts');
+    return;
+  }
   loadSigunguList().catch(console.warn);
 
   loadCategories();
